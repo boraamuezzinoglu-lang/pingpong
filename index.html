@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ping Pong</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0f0f0f;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: monospace;
+      gap: 16px;
+    }
+    #scoreboard {
+      display: flex;
+      align-items: center;
+      gap: 48px;
+      color: #888;
+      font-size: 13px;
+    }
+    #scoreboard .score {
+      font-size: 36px;
+      font-weight: 500;
+      color: #e0e0e0;
+      min-width: 40px;
+      text-align: center;
+    }
+    #scoreboard .name {
+      font-size: 12px;
+      color: #555;
+      text-align: center;
+      margin-bottom: 4px;
+    }
+    #canvas-wrap {
+      border: 1px solid #2a2a2a;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    canvas { display: block; }
+    #msg {
+      font-size: 13px;
+      color: #555;
+      min-height: 20px;
+      text-align: center;
+    }
+    button {
+      background: transparent;
+      border: 1px solid #333;
+      color: #e0e0e0;
+      padding: 8px 24px;
+      font-family: monospace;
+      font-size: 13px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover { background: #1a1a1a; }
+    #info { font-size: 12px; color: #333; text-align: center; line-height: 1.8; }
+  </style>
+</head>
+<body>
+  <div id="scoreboard">
+    <div><div class="name">Sen</div><div class="score" id="s1">0</div></div>
+    <div style="font-size:12px;color:#333;">vs</div>
+    <div><div class="name">Bilgisayar</div><div class="score" id="s2">0</div></div>
+  </div>
+  <div id="canvas-wrap"><canvas id="c" width="600" height="340"></canvas></div>
+  <div id="msg">Başlamak için butona bas</div>
+  <button id="btn">Başla</button>
+  <div id="info">W / S &nbsp;veya&nbsp; ↑ / ↓ tuşlarıyla hareket et</div>
+
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+
+    const PAD_W = 10, PAD_H = 70, PAD_SPEED = 5;
+    const BALL_R = 7;
+    const AI_SPEED = 3.8;
+
+    let state = 'idle';
+    let score1 = 0, score2 = 0;
+    let keys = {};
+    let raf;
+
+    let p1   = { x: 16, y: H/2 - PAD_H/2 };
+    let p2   = { x: W - 16 - PAD_W, y: H/2 - PAD_H/2 };
+    let ball = { x: W/2, y: H/2, vx: 0, vy: 0 };
+
+    function resetBall(dir = 1) {
+      ball.x = W/2; ball.y = H/2;
+      const angle = Math.random() * 0.6 - 0.3;
+      ball.vx = dir * (4 + Math.random() * 1.5);
+      ball.vy = Math.sin(angle) * 3;
+    }
+
+    function reset() {
+      p1.y = H/2 - PAD_H/2;
+      p2.y = H/2 - PAD_H/2;
+      resetBall(Math.random() > 0.5 ? 1 : -1);
+    }
+
+    function draw() {
+      ctx.fillStyle = '#0f0f0f';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.setLineDash([8, 10]);
+      ctx.strokeStyle = '#2a2a2a';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(W/2, 0); ctx.lineTo(W/2, H); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#e0e0e0';
+      ctx.beginPath(); ctx.roundRect(p1.x, p1.y, PAD_W, PAD_H, 4); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(p2.x, p2.y, PAD_W, PAD_H, 4); ctx.fill();
+
+      ctx.beginPath(); ctx.arc(ball.x, ball.y, BALL_R, 0, Math.PI*2); ctx.fill();
+    }
+
+    function update() {
+      if (keys['w'] || keys['W'] || keys['ArrowUp'])
+        p1.y = Math.max(0, p1.y - PAD_SPEED);
+      if (keys['s'] || keys['S'] || keys['ArrowDown'])
+        p1.y = Math.min(H - PAD_H, p1.y + PAD_SPEED);
+
+      const aiCenter = p2.y + PAD_H/2;
+      if (ball.vx > 0) {
+        if (aiCenter < ball.y - 6) p2.y = Math.min(H - PAD_H, p2.y + AI_SPEED);
+        else if (aiCenter > ball.y + 6) p2.y = Math.max(0, p2.y - AI_SPEED);
+      }
+
+      ball.x += ball.vx;
+      ball.y += ball.vy;
+
+      if (ball.y - BALL_R <= 0)  { ball.y = BALL_R;      ball.vy *= -1; }
+      if (ball.y + BALL_R >= H)  { ball.y = H - BALL_R;  ball.vy *= -1; }
+
+      if (ball.vx < 0 && ball.x - BALL_R <= p1.x + PAD_W &&
+          ball.y >= p1.y && ball.y <= p1.y + PAD_H && ball.x > p1.x) {
+        ball.x = p1.x + PAD_W + BALL_R;
+        ball.vx = Math.abs(ball.vx) * 1.05;
+        ball.vy = ((ball.y - (p1.y + PAD_H/2)) / (PAD_H/2)) * 5;
+        ball.vx = Math.min(ball.vx, 12);
+      }
+
+      if (ball.vx > 0 && ball.x + BALL_R >= p2.x &&
+          ball.y >= p2.y && ball.y <= p2.y + PAD_H && ball.x < p2.x + PAD_W) {
+        ball.x = p2.x - BALL_R;
+        ball.vx = -Math.abs(ball.vx) * 1.05;
+        ball.vy = ((ball.y - (p2.y + PAD_H/2)) / (PAD_H/2)) * 5;
+        ball.vx = Math.max(ball.vx, -12);
+      }
+
+      if (ball.x < 0) {
+        score2++;
+        document.getElementById('s2').textContent = score2;
+        document.getElementById('msg').textContent = 'Bilgisayar sayı aldı!';
+        resetBall(1);
+      }
+      if (ball.x > W) {
+        score1++;
+        document.getElementById('s1').textContent = score1;
+        document.getElementById('msg').textContent = 'Sen sayı aldın!';
+        resetBall(-1);
+      }
+    }
+
+    function loop() {
+      update(); draw();
+      raf = requestAnimationFrame(loop);
+    }
+
+    document.getElementById('btn').addEventListener('click', () => {
+      if (raf) cancelAnimationFrame(raf);
+      score1 = 0; score2 = 0;
+      document.getElementById('s1').textContent = '0';
+      document.getElementById('s2').textContent = '0';
+      document.getElementById('msg').textContent = '';
+      document.getElementById('btn').textContent = 'Yeniden Başla';
+      state = 'playing';
+      reset(); loop();
+    });
+
+    document.addEventListener('keydown', e => {
+      keys[e.key] = true;
+      if (['ArrowUp','ArrowDown','w','s','W','S'].includes(e.key)) e.preventDefault();
+    });
+    document.addEventListener('keyup', e => { keys[e.key] = false; });
+
+    draw();
+  </script>
+</body>
+</html>
